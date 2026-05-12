@@ -15,6 +15,25 @@ This is a modified version of the Claude Desktop build script, fixed to work on 
 - **Titlebar Gap Fixed (v8)**: Root cause fix - patches titlebar height constants from 36px to 0
 - **Auto-Update**: Script automatically downloads the latest Claude Desktop version
 
+## Security hardening (this fork)
+
+This fork tightens the upstream build in four ways. Read these before installing — at least one of them might require you to flip an env var if a feature you rely on stops working:
+
+1. **Chromium sandbox is ON by default.** The launcher no longer passes `--no-sandbox` / `--disable-gpu-sandbox`. If the sandbox fails to start on your system, set `CLAUDE_DISABLE_SANDBOX=1` before launching — but investigate the root cause (`chrome-sandbox` setuid perms, `kernel.unprivileged_userns_clone`) before leaving sandboxing off.
+2. **The `main_window.tgz` patch is vendored** in `assets/` with a SHA256 checksum file. Builds no longer pull this tarball live from a third-party repo's `refs/heads/main` on every rebuild.
+3. **Electron is pinned to `37.10.3`** (latest patched 37.x at fork time) instead of `37.0.0`. Override via `ELECTRON_VERSION=...` env var.
+4. **The `file://` origin-validation bypass is opt-in.** Set `CLAUDE_PATCH_ORIGIN=1` if a feature breaks without it (so we can identify which one and apply a narrower patch).
+
+### Build with hardening (default)
+```bash
+sudo ./build-fedora.sh
+```
+
+### Build matching the old behavior (if you hit issues)
+```bash
+sudo CLAUDE_DISABLE_SANDBOX=1 CLAUDE_PATCH_ORIGIN=1 ./build-fedora.sh
+```
+
 # Claude Desktop for Linux
 
 This project was inspired by [k3d3's claude-desktop-linux-flake](https://github.com/k3d3/claude-desktop-linux-flake) and their [Reddit post](https://www.reddit.com/r/ClaudeAI/comments/1hgsmpq/i_successfully_ran_claude_desktop_natively_on/) about running Claude Desktop natively on Linux. Their work provided valuable insights into the application's structure and the native bindings implementation.
