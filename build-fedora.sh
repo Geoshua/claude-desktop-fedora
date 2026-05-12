@@ -505,14 +505,22 @@ SESSION_TYPE="${XDG_SESSION_TYPE:-x11}"
 ELECTRON_BIN="/usr/lib64/claude-desktop/electron"
 APP_PATH="/usr/lib64/claude-desktop/app.asar"
 
-# Flags for stability
+# Default flags — sandbox stays ON.
+# --no-sandbox / --disable-gpu-sandbox disable the single most important
+# security boundary in an Electron app (renderer process isolation).
+# If the sandbox refuses to start, set CLAUDE_DISABLE_SANDBOX=1 and please
+# also investigate WHY — usually the chrome-sandbox helper needs to be
+# setuid-root (the RPM %post does this) or unprivileged user namespaces
+# need to be enabled (kernel.unprivileged_userns_clone=1 on Fedora).
 FLAGS=(
-    "--no-sandbox"
     "--ozone-platform=x11"
-    "--disable-gpu-sandbox"
 )
+if [ "${CLAUDE_DISABLE_SANDBOX:-0}" = "1" ]; then
+    echo "[$(date)] WARNING: sandbox explicitly disabled via CLAUDE_DISABLE_SANDBOX=1" >> "$LOG_FILE"
+    FLAGS+=("--no-sandbox" "--disable-gpu-sandbox")
+fi
 
-echo "[$(date)] Starting Claude Desktop v8 (session: $SESSION_TYPE)" >> "$LOG_FILE"
+echo "[$(date)] Starting Claude Desktop (session: $SESSION_TYPE, sandbox: $([ "${CLAUDE_DISABLE_SANDBOX:-0}" = "1" ] && echo OFF || echo on))" >> "$LOG_FILE"
 
 exec "$ELECTRON_BIN" "$APP_PATH" "${FLAGS[@]}" "$@" 2>> "$LOG_FILE"
 LAUNCHER_EOF
