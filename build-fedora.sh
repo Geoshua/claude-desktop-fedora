@@ -23,11 +23,15 @@ set -e
 #   - Removed complex DOM manipulation (no longer needed)
 # =============================================================================
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)"
+
 # Use redirect URL for always-latest version
 CLAUDE_DOWNLOAD_URL="https://claude.ai/api/desktop/win32/x64/exe/latest/redirect"
-ELECTRON_VERSION=${ELECTRON_VERSION:-"37.0.0"}
+# Pinned to latest patched 37.x as of 2026-05. Bump deliberately, not silently.
+ELECTRON_VERSION=${ELECTRON_VERSION:-"37.10.3"}
 ELECTRON_DOWNLOAD_URL=${ELECTRON_DOWNLOAD_URL:-"https://github.com/electron/electron/releases/download/v${ELECTRON_VERSION}/electron-v${ELECTRON_VERSION}-linux-x64.zip"}
-MAIN_WINDOW_FIX_URL="https://github.com/emsi/claude-desktop/raw/refs/heads/main/assets/main_window.tgz"
+MAIN_WINDOW_TGZ="${SCRIPT_DIR}/assets/main_window.tgz"
+MAIN_WINDOW_TGZ_SHA256="${SCRIPT_DIR}/assets/main_window.tgz.sha256"
 
 is_fedora_based() {
     [ -f "/etc/fedora-release" ] && return 0
@@ -195,10 +199,19 @@ cd electron-app
 npx asar extract app.asar app.asar.contents || { echo "asar extract failed"; exit 1; }
 
 # =============================================================================
-# FIX 1: Apply main_window patch (optional layout fix)
+# FIX 1: Apply main_window patch from VENDORED asset (no live third-party fetch)
 # =============================================================================
-echo "🔧 Applying main_window patch..."
-wget -O- "$MAIN_WINDOW_FIX_URL" 2>/dev/null | tar -zxvf - -C app.asar.contents/ 2>/dev/null || echo "⚠️ main_window.tgz patch skipped"
+echo "🔧 Applying main_window patch (vendored asset)..."
+if [ -f "$MAIN_WINDOW_TGZ" ] && [ -f "$MAIN_WINDOW_TGZ_SHA256" ]; then
+    if (cd "$(dirname "$MAIN_WINDOW_TGZ")" && sha256sum -c --status "$(basename "$MAIN_WINDOW_TGZ_SHA256")"); then
+        tar -zxf "$MAIN_WINDOW_TGZ" -C app.asar.contents/ && echo "✓ main_window patch applied"
+    else
+        echo "❌ assets/main_window.tgz checksum mismatch — refusing to apply tampered asset"
+        exit 1
+    fi
+else
+    echo "⚠️ assets/main_window.tgz missing — skipping (re-clone the repo to restore)"
+fi
 
 # =============================================================================
 # FIX 2: Stable titleBarStyle sed (Electron API - reliable across versions)
