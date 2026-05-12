@@ -381,23 +381,31 @@ done
 echo "✓ CSS patched (v8)"
 
 # =============================================================================
-# FIX 5: Origin validation bypass for file:// URLs
+# FIX 5: Origin validation bypass for file:// URLs (OPT-IN — security trade-off)
 # =============================================================================
-echo "🔧 Patching origin validation..."
-find app.asar.contents -name "*.js" -type f 2>/dev/null | while read -r jsfile; do
-    if grep -q "startsWith" "$jsfile" 2>/dev/null; then
-        sed -i 's/\.startsWith("https:\/\/claude\.ai")/.startsWith("https:\/\/claude.ai")||e.startsWith("file:\/\/")/g' "$jsfile" 2>/dev/null || true
-        sed -i 's/\.startsWith("https:\/\/")/.startsWith("https:\/\/")||e.startsWith("file:\/\/")/g' "$jsfile" 2>/dev/null || true
-    fi
-    sed -i 's/\["https:"\]/["https:","file:"]/g' "$jsfile" 2>/dev/null || true
-    sed -i "s/\['https:'\]/['https:','file:']/g" "$jsfile" 2>/dev/null || true
-done
+# This widens Claude Desktop's origin checks so file:// URLs are treated like
+# https://claude.ai. If the app's IPC handlers gate privileged calls on these
+# startsWith checks, a malicious local HTML/JS file could reach them after
+# this patch. Enable only if removing it breaks a feature you actually need.
+if [ "${CLAUDE_PATCH_ORIGIN:-0}" = "1" ]; then
+    echo "🔧 Patching origin validation (CLAUDE_PATCH_ORIGIN=1 — accepts file:// as trusted)..."
+    find app.asar.contents -name "*.js" -type f 2>/dev/null | while read -r jsfile; do
+        if grep -q "startsWith" "$jsfile" 2>/dev/null; then
+            sed -i 's/\.startsWith("https:\/\/claude\.ai")/.startsWith("https:\/\/claude.ai")||e.startsWith("file:\/\/")/g' "$jsfile" 2>/dev/null || true
+            sed -i 's/\.startsWith("https:\/\/")/.startsWith("https:\/\/")||e.startsWith("file:\/\/")/g' "$jsfile" 2>/dev/null || true
+        fi
+        sed -i 's/\["https:"\]/["https:","file:"]/g' "$jsfile" 2>/dev/null || true
+        sed -i "s/\['https:'\]/['https:','file:']/g" "$jsfile" 2>/dev/null || true
+    done
 
-MAIN_BUILD_JS=$(find app.asar.contents -path "*/.vite/build/*.js" -name "*.js" | head -1)
-if [ -n "$MAIN_BUILD_JS" ] && [ -f "$MAIN_BUILD_JS" ]; then
-    sed -i 's/throw new Error(`Incoming/console.warn(`[Linux] Incoming/g' "$MAIN_BUILD_JS" 2>/dev/null || true
+    MAIN_BUILD_JS=$(find app.asar.contents -path "*/.vite/build/*.js" -name "*.js" | head -1)
+    if [ -n "$MAIN_BUILD_JS" ] && [ -f "$MAIN_BUILD_JS" ]; then
+        sed -i 's/throw new Error(`Incoming/console.warn(`[Linux] Incoming/g' "$MAIN_BUILD_JS" 2>/dev/null || true
+    fi
+    echo "✓ Origin validation patched"
+else
+    echo "✓ Skipping origin-validation bypass (default). Set CLAUDE_PATCH_ORIGIN=1 to enable if a feature breaks without it."
 fi
-echo "✓ Origin validation patched"
 
 # =============================================================================
 # FIX 6: Native module stub for Google Sign-In
